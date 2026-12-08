@@ -357,6 +357,9 @@
     .absen-item b { flex: 1; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
     .absen-item small { color: var(--mut); font-size: 12px; }
 
+    .rd-row { display: grid; grid-template-columns: 118px 1fr 40px; gap: 8px; margin-bottom: 8px; align-items: center; }
+    .rd-row .rd-jam { padding-left: 10px; padding-right: 6px; }
+    .rd-info { font-size: 12px; color: var(--mut); margin: 0 0 8px; }
     .rank-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; list-style: none; }
     .rank-no { flex: none; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; font-size: 14px; background: var(--bg); color: var(--mut); }
     .rank-no.r1 { background: var(--gold); color: var(--navy); }
@@ -621,7 +624,7 @@
     function renderAnggota(){const q=($('#cari-anggota').value||'').toLowerCase();const list=DATA.anggota.filter(a=>(a.nama+' '+a.jabatan).toLowerCase().includes(q));$('#jumlah-anggota').textContent=`Menampilkan ${list.length} dari ${DATA.anggota.length} anggota`;$('#daftar-anggota').innerHTML=list.map(kartuAnggota).join('')||tampilanKosong('user-slash','Belum ada data anggota.');}
     function setFilterKas(v){filterKas=v;renderKas();}
     function renderKas(){const x=hitungKas();$('#kas-saldo').textContent=rupiah(x.saldo);$('#kas-masuk').textContent=rupiah(x.masuk);$('#kas-keluar').textContent=rupiah(x.keluar);document.querySelectorAll('.filter-btn').forEach(b=>b.classList.toggle('on',b.dataset.filter===filterKas));const list=[...DATA.kas].filter(t=>filterKas==='Semua'||t.jenis===filterKas).sort((a,b)=>b.tanggal.localeCompare(a.tanggal));$('#daftar-kas').innerHTML=list.map(barisTransaksi).join('')||tampilanKosong('receipt','Belum ada transaksi.');}
-    function buatRundown(s){return(s||'').split('\n').filter(x=>x.trim()).map(line=>{const m=line.match(/^\s*([\d.:]+)\s*[-–]\s*(.*)$/);return m?`<li><b class="mono">${esc(m[1])}</b>${esc(m[2])}</li>`:`<li>${esc(line)}</li>`}).join('');}
+    function buatRundown(s){return(s||'').split('\n').filter(x=>x.trim()).map(line=>{const m=line.match(/^\s*([\d.:]+)\s*[-–]\s*(.*)$/);return m?`<li><b class="mono">${esc(m[1])} WIB</b>${esc(m[2])}</li>`:`<li>${esc(line)}</li>`}).join('');}
     
     function kartuProker(p,i){
       const r=buatRundown(p.rundown),remaining=p.status==='Selesai'?'':`<em>${hitungMundur(p.tanggal)}</em>`;
@@ -702,7 +705,7 @@
           ['ket_keluar','Keperluan Dana Keluar','text',false],
           ['terlibat','Panitia / Absensi Anggota Terlibat','panitia',null,false],
           ['link_drive','Link Drive Dokumentasi','text',false], // Kolom link drive
-          ['rundown','Rundown Acara','area',false]
+          ['rundown','Rundown Acara (jam pelaksanaan)','rundown',null,false]
         ],
         row:x=>[x.judul,`${x.status} · masuk ${rupiah(x.dana_masuk)} · keluar ${rupiah(x.dana_keluar)}`]
       },
@@ -723,6 +726,7 @@
     function buatKolomForm(c,f,v){
       const[n,label,type,opts,isRequired]=f;
       if(type==='panitia') return buatKolomPanitia(label,v[n]);
+      if(type==='rundown') return buatKolomRundown(label,v[n]);
       let input='';
       const val=esc(v[n]??'');
       const reqAttr=(type==='select'?isRequired:opts===true)?'required':'';
@@ -790,11 +794,41 @@
       hitungPanitia();
     }
 
+    function parseRundown(str){
+      return String(str||'').split('\n').map(x=>x.trim()).filter(Boolean).map(line=>{
+        const m=line.match(/^([0-2]?\d)\s*[.:]\s*([0-5]\d)\s*(?:WIB)?\s*[-–]\s*(.*)$/i);
+        if(m&&Number(m[1])<24) return {jam:String(m[1]).padStart(2,'0')+':'+m[2],teks:m[3]};
+        return {jam:'',teks:line};
+      });
+    }
+    function barisRundown(b){
+      return `<div class="rd-row"><input type="time" class="rd-jam" value="${esc(b.jam)}" aria-label="Jam pelaksanaan"><input type="text" class="rd-teks" value="${esc(b.teks)}" placeholder="Contoh: Pembukaan" aria-label="Kegiatan"><button type="button" class="icon-btn danger" onclick="hapusBarisRundown(this)" aria-label="Hapus baris"><i class="fa-solid fa-xmark"></i></button></div>`;
+    }
+    function buatKolomRundown(label,nilai){
+      const baris=parseRundown(nilai); if(!baris.length) baris.push({jam:'',teks:''});
+      return `<div class="wide"><div class="absen-head"><span>${label}</span></div><p class="rd-info">Isi jam lalu kegiatannya. Urutan akan dirapikan otomatis berdasarkan jam.</p><div id="rundown-list">${baris.map(barisRundown).join('')}</div><button type="button" class="btn btn-outline" onclick="tambahBarisRundown()"><i class="fa-solid fa-plus"></i> Tambah Jam</button></div>`;
+    }
+    function tambahBarisRundown(){
+      const l=$('#rundown-list'); l.insertAdjacentHTML('beforeend',barisRundown({jam:'',teks:''}));
+      l.lastElementChild.querySelector('.rd-jam').focus();
+    }
+    function hapusBarisRundown(btn){
+      const l=$('#rundown-list'); btn.closest('.rd-row').remove();
+      if(!l.children.length) l.insertAdjacentHTML('beforeend',barisRundown({jam:'',teks:''}));
+    }
+    function ambilRundown(form){
+      let rows=[...form.querySelectorAll('#rundown-list .rd-row')].map(r=>({jam:r.querySelector('.rd-jam').value,teks:r.querySelector('.rd-teks').value.trim()})).filter(x=>x.teks||x.jam);
+      rows=rows.map(x=>({...x,teks:x.teks||'Acara'}));
+      if(rows.length&&rows.every(x=>x.jam)) rows.sort((a,b)=>a.jam.localeCompare(b.jam));
+      return rows.map(x=>x.jam?x.jam+' - '+x.teks:x.teks).join('\n');
+    }
+
     async function simpanData(e){
       e.preventDefault();
       const c=KONFIG[menuAktif],payload={};
       for(const f of c.fields){
         const n=f[0];
+        if(f[2]==='rundown'){ payload[n]=ambilRundown(e.target); continue; }
         if(f[2]==='panitia'){ payload[n]=[...e.target.querySelectorAll('input[name="'+n+'"]:checked')].map(i=>i.value).join(', '); continue; }
         const v=e.target.elements[n]?.value?.trim()||'';
         payload[n]=f[2]==='number'?(Number(v)||0):v;
