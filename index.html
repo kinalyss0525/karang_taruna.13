@@ -5,6 +5,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0B2E6B">
+  <meta name="description" content="Portal resmi Karang Taruna RT 13 Nusa Muda: program kerja, kas, dan keaktifan anggota.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Katar RT 13">
   <title>Karang Taruna RT 13 Nusa Muda</title>
 
   <!-- Ikon & Font -->
@@ -721,7 +725,7 @@
       if(type==='panitia') return buatKolomPanitia(label,v[n]);
       let input='';
       const val=esc(v[n]??'');
-      const reqAttr=isRequired?'required':'';
+      const reqAttr=(type==='select'?isRequired:opts===true)?'required':'';
       if(type==='select'){
         const a=typeof opts==='function'?opts():opts;
         input=`<select name="${n}" ${reqAttr}>${a.map(x=>`<option ${x===v[n]?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
@@ -871,7 +875,17 @@
         if(results[i].error) throw results[i].error;
         DATA[tables[i]]=results[i].data||[];
       }
+      try{ localStorage.setItem('katar_cache',JSON.stringify({t:Date.now(),d:DATA})); }catch(_){}
       renderSemua();
+    }
+    function muatCache(){
+      try{
+        const c=JSON.parse(localStorage.getItem('katar_cache')||'null');
+        if(!c||!c.d) return false;
+        DATA=c.d; renderSemua();
+        toast('Mode offline: menampilkan data terakhir ('+new Date(c.t).toLocaleDateString('id-ID',{day:'numeric',month:'short'})+').',true);
+        return true;
+      }catch(_){ return false; }
     }
 
     function renderSemua(){
@@ -886,14 +900,57 @@
     async function mulai(){
       try{
         go('dashboard');
+        $('#tab-dashboard').innerHTML='<div class="empty"><i class="fa-solid fa-spinner fa-spin"></i>Memuat data…</div>';
         await muatData();
         renderAdmin();
       }catch(e){
         console.error(e);
-        toast('Gagal memuat database: '+e.message,true);
+        if(!muatCache()) { $('#tab-dashboard').innerHTML=tampilanKosong('wifi','Tidak bisa memuat data. Periksa koneksi internet lalu muat ulang.'); toast('Gagal memuat database: '+e.message,true); }
       }
     }
     mulai();
+    // ===== Mode aplikasi (PWA) dalam satu file: manifest & ikon dibuat otomatis saat halaman dibuka =====
+    (function pasangAplikasi(){
+      function gambarIkon(size,aman,logo){
+        const c=document.createElement('canvas'); c.width=c.height=size;
+        const x=c.getContext('2d'); if(!x) return null;
+        x.fillStyle='#0B2E6B'; x.fillRect(0,0,size,size);
+        if(logo){
+          const sisi=size*(aman?0.52:0.72), k=Math.min(sisi/logo.width,sisi/logo.height), w=logo.width*k, h=logo.height*k;
+          x.fillStyle='#FFFFFF'; x.beginPath(); x.arc(size/2,size/2,sisi/2+size*0.03,0,Math.PI*2); x.fill();
+          x.save(); x.beginPath(); x.arc(size/2,size/2,sisi/2,0,Math.PI*2); x.clip();
+          x.drawImage(logo,(size-w)/2,(size-h)/2,w,h); x.restore();
+        }else{
+          const r=size*(aman?0.24:0.30);
+          x.strokeStyle='#F6B80B'; x.lineWidth=Math.max(4,size/64);
+          x.beginPath(); x.arc(size/2,size/2,r*1.25,0,Math.PI*2); x.stroke();
+          x.fillStyle='#F6B80B'; x.font='italic 800 '+Math.round(r*1.25)+'px Arial,sans-serif';
+          x.textAlign='center'; x.textBaseline='middle'; x.fillText('KT',size/2,size/2+size*0.01);
+        }
+        return c.toDataURL('image/png');
+      }
+      function pasang(logo){
+        let i192,i512,im512;
+        try{ i192=gambarIkon(192,false,logo); i512=gambarIkon(512,false,logo); im512=gambarIkon(512,true,logo); }catch(_){ if(logo) return pasang(null); return; }
+        if(!i192) return;
+        const base=location.origin+location.pathname;
+        const manifest={
+          name:'Karang Taruna RT 13 Nusa Muda', short_name:'Katar RT 13',
+          description:'Portal Karang Taruna RT 13: program kerja, kas, dan keaktifan anggota.', lang:'id',
+          start_url:base+'#dashboard', scope:base.replace(/[^/]*$/,''), display:'standalone', orientation:'portrait',
+          background_color:'#F3F6FC', theme_color:'#0B2E6B',
+          icons:[{src:i192,sizes:'192x192',type:'image/png',purpose:'any'},{src:i512,sizes:'512x512',type:'image/png',purpose:'any'},{src:im512,sizes:'512x512',type:'image/png',purpose:'maskable'}]
+        };
+        const tambah=(rel,href)=>{ const l=document.createElement('link'); l.rel=rel; l.href=href; document.head.append(l); };
+        tambah('manifest',URL.createObjectURL(new Blob([JSON.stringify(manifest)],{type:'application/manifest+json'})));
+        tambah('icon',i192); tambah('apple-touch-icon',i192);
+      }
+      try{
+        const g=new Image();
+        g.onload=()=>pasang(g); g.onerror=()=>pasang(null);
+        g.src='logo_katar.jpeg';
+      }catch(_){}
+    })();
   </script>
 
 </body>
