@@ -353,6 +353,18 @@
     .absen-item b { flex: 1; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
     .absen-item small { color: var(--mut); font-size: 12px; }
 
+    .rank-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; list-style: none; }
+    .rank-no { flex: none; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; font-size: 14px; background: var(--bg); color: var(--mut); }
+    .rank-no.r1 { background: var(--gold); color: var(--navy); }
+    .rank-no.r2 { background: #D5DBE6; color: var(--navy); }
+    .rank-no.r3 { background: #E8B98A; color: var(--navy); }
+    .rank-info { flex: 1; min-width: 0; }
+    .rank-info b { display: block; font-size: 14px; overflow-wrap: anywhere; margin-bottom: 5px; }
+    .rank-bar { height: 6px; background: var(--line); border-radius: 99px; overflow: hidden; }
+    .rank-bar i { display: block; height: 100%; background: var(--navy2); border-radius: 99px; }
+    .rank-row strong { flex: none; font-size: 16px; color: var(--navy); }
+    .rank-row strong small { font-size: 11px; font-weight: 600; color: var(--mut); }
+
     #toasts { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 90; display: grid; gap: 8px; width: calc(100% - 28px); max-width: 420px; }
     .toast { padding: 12px 16px; background: var(--navy); color: #fff; font-weight: 600; font-size: 14px; border-radius: 12px; border-left: 5px solid var(--green); box-shadow: 0 10px 30px rgba(0, 0, 0, .25); animation: naik .25s; }
     .toast.error-toast { border-color: var(--red); }
@@ -535,7 +547,7 @@
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     const $ = (s) => document.querySelector(s);
-    let DATA = { anggota: [], kas: [], proker: [], absen: [] };
+    let DATA = { anggota: [], kas: [], proker: [] };
     let filterKas = 'Semua', idDiedit = '', menuAktif = '';
     let tutupKonfirmasi = null;
     let currentAdmin = null;
@@ -554,6 +566,22 @@
     function hitungKas(){let masuk=0,keluar=0;DATA.kas.forEach(t=>{if(t.jenis==='Masuk')masuk+=Number(t.jumlah);else keluar+=Number(t.jumlah)});return{masuk,keluar,saldo:masuk-keluar};}
     function barisTransaksi(t){const masuk=t.jenis==='Masuk';return `<li class="trx"><span class="trx-icon ${masuk?'trx-in':'trx-out'}"><i class="fa-solid fa-arrow-${masuk?'down':'up'}"></i></span><div><b>${esc(t.keterangan)}</b><small>${formatTanggal(t.tanggal)}</small></div><strong class="${masuk?'text-green':'text-red'}">${masuk?'+':'−'} ${rupiah(t.jumlah)}</strong></li>`;}
     
+    let klasemenSemua=false;
+    function hitungKlasemen(){
+      const peta=new Map(DATA.anggota.map(a=>[String(a.nama).trim().toLowerCase(),{nama:a.nama,jabatan:a.jabatan||'',aktif:a.status!=='Tidak Aktif',n:0}]));
+      DATA.proker.forEach(p=>{ new Set(namaTerlibat(p.terlibat).map(x=>x.toLowerCase())).forEach(k=>{ const m=peta.get(k); if(m) m.n++; }); });
+      return [...peta.values()].filter(x=>x.aktif||x.n>0).sort((a,b)=>b.n-a.n||String(a.nama).localeCompare(String(b.nama),'id'));
+    }
+    function renderKlasemen(){
+      const k=hitungKlasemen(),total=DATA.proker.length;
+      if(!total||!k.some(x=>x.n>0)) return `<div class="card" style="margin-top:14px"><div class="section-head"><h3><i class="fa-solid fa-trophy" style="color:var(--gold)"></i> Klasemen Keaktifan Anggota</h3></div>${tampilanKosong('trophy','Belum ada anggota yang tercatat di program kerja.')}</div>`;
+      const peringkat=k.map((x,i)=>1+k.findIndex(y=>y.n===x.n));
+      const tampil=klasemenSemua?k:k.slice(0,10);
+      const baris=tampil.map((x,i)=>`<li class="rank-row"><span class="rank-no r${x.n>0&&peringkat[i]<=3?peringkat[i]:0}">${peringkat[i]}</span><div class="rank-info"><b>${esc(x.nama)}</b><div class="rank-bar"><i style="width:${Math.round(x.n/total*100)}%"></i></div></div><strong>${x.n}<small> / ${total} proker</small></strong></li>`).join('');
+      const tombol=k.length>10?`<button class="btn btn-outline" style="width:100%;margin-top:10px" onclick="klasemenSemua=!klasemenSemua;renderBeranda()">${klasemenSemua?'Tampilkan 10 teratas':'Tampilkan semua ('+k.length+' anggota)'}</button>`:'';
+      return `<div class="card" style="margin-top:14px"><div class="section-head"><h3><i class="fa-solid fa-trophy" style="color:var(--gold)"></i> Klasemen Keaktifan Anggota</h3></div><p class="mut" style="font-size:13px;margin-bottom:10px">Diurutkan dari yang paling sering terlibat dalam program kerja.</p><ul class="list">${baris}</ul>${tombol}</div>`;
+    }
+
     function renderBeranda(){
       const kas=hitungKas(),aktif=DATA.proker.filter(p=>p.status!=='Selesai'),near=[...aktif].sort((a,b)=>a.tanggal.localeCompare(b.tanggal))[0];
       const recent=[...DATA.kas].sort((a,b)=>b.tanggal.localeCompare(a.tanggal)).slice(0,4);
@@ -581,7 +609,8 @@
         <div class="grid g2">
           <div class="card"><div class="section-head"><h3>Kegiatan Terdekat</h3><a onclick="go('proker')">Semua</a></div>${kegiatan}</div>
           <div class="card"><div class="section-head"><h3>Transaksi Terbaru</h3><a onclick="go('kas')">Semua</a></div><ul class="list">${recent.map(barisTransaksi).join('')||'<p class="mut">Belum ada transaksi.</p>'}</ul></div>
-        </div>`;
+        </div>
+        ${renderKlasemen()}`;
     }
 
     function kartuAnggota(a,i){const initials=(a.nama||'').trim().slice(0,2).toUpperCase();return `<div class="member"><div class="avatar av${i%4}">${esc(initials)}</div><div class="member-info"><b>${esc(a.nama)}</b><span>${a.jabatan==='Ketua'?'<i class="fa-solid fa-crown"></i> ':''}${esc(a.jabatan)}</span></div><span class="chip ${a.status==='Aktif'?'chip-ok':'chip-gray'}">${esc(a.status)}</span></div>`;}
@@ -606,15 +635,14 @@
       const menus=[
         ['anggota','users-gear','Kelola Anggota','Tambah, ubah jabatan, atau hapus anggota.',DATA.anggota.length+' anggota'],
         ['kas','wallet','Kelola Keuangan Kas','Catat uang masuk dan keluar kas RT.',DATA.kas.length+' transaksi'],
-        ['absen','clipboard-user','Absensi Anggota','Catat kehadiran rapat atau kegiatan rutin.',DATA.absen.length+' catatan'],
-        ['proker','diagram-project','Program Kerja','Atur proker dan informasi dana.',DATA.proker.length+' proker']
+        ['proker','diagram-project','Program Kerja','Atur proker, dana, dan absensi panitia yang terlibat.',DATA.proker.length+' proker']
       ];
       $('#admin-panel').innerHTML=`
         <div class="admin-banner">
           <div><span class="chip" style="background:var(--gold);color:var(--navy)">Mode Pengurus</span><h2 style="margin-top:8px">Pusat Kendali Pengurus</h2><p>Login sebagai ${esc(currentAdmin.nama || currentAdmin.username)}.</p></div>
           <button class="btn btn-ghost" onclick="handleLogout()"><i class="fa-solid fa-arrow-right-from-bracket"></i> Keluar</button>
         </div>
-        <div class="grid g2">${menus.map((m,i)=>`<button class="admin-card ${i===3?'span-all':''}" onclick="bukaKelola('${m[0]}')"><span class="stat-icon ${['icon-blue','icon-gold','icon-green'][i%3]}"><i class="fa-solid fa-${m[1]}"></i></span><div><b>${m[2]}</b><span>${m[3]}</span></div><span class="chip chip-gray">${m[4]}</span><i class="fa-solid fa-chevron-right"></i></button>`).join('')}</div>`;
+        <div class="grid g2">${menus.map((m,i)=>`<button class="admin-card ${i===menus.length-1?'span-all':''}" onclick="bukaKelola('${m[0]}')"><span class="stat-icon ${['icon-blue','icon-gold','icon-green'][i%3]}"><i class="fa-solid fa-${m[1]}"></i></span><div><b>${m[2]}</b><span>${m[3]}</span></div><span class="chip chip-gray">${m[4]}</span><i class="fa-solid fa-chevron-right"></i></button>`).join('')}</div>`;
     }
 
     function togglePassword(){const i=$('#login-pass'),hidden=i.type==='password';i.type=hidden?'text':'password';$('#icon-mata').className='fa-solid fa-eye'+(hidden?'-slash':'');}
@@ -668,13 +696,12 @@
           ['ket_masuk','Sumber Dana Masuk','text',false],
           ['dana_keluar','Dana Keluar (Rp)','number',false],
           ['ket_keluar','Keperluan Dana Keluar','text',false],
-          ['terlibat','Panitia / Orang Terlibat','text',false],
+          ['terlibat','Panitia / Absensi Anggota Terlibat','panitia',null,false],
           ['link_drive','Link Drive Dokumentasi','text',false], // Kolom link drive
           ['rundown','Rundown Acara','area',false]
         ],
         row:x=>[x.judul,`${x.status} · masuk ${rupiah(x.dana_masuk)} · keluar ${rupiah(x.dana_keluar)}`]
       },
-      absen:{t:'Absensi Anggota',table:'absen',n:'catatan',add:'Catat Absensi',fields:[['nama','Nama Anggota','select',()=>DATA.anggota.map(x=>x.nama),true],['status','Kehadiran','select',['Hadir','Izin','Alpha'],true],['keterangan','Kegiatan','text',true],['tanggal','Tanggal','date',true]],row:x=>[x.nama+' — '+x.status,x.keterangan+' · '+formatTanggal(x.tanggal)]}
     };
     
     async function bukaKelola(k){menuAktif=k;$('#modal').hidden=false;document.body.style.overflow='hidden';await tampilkanDaftar();}
@@ -691,6 +718,7 @@
     
     function buatKolomForm(c,f,v){
       const[n,label,type,opts,isRequired]=f;
+      if(type==='panitia') return buatKolomPanitia(label,v[n]);
       let input='';
       const val=esc(v[n]??'');
       const reqAttr=isRequired?'required':'';
@@ -706,7 +734,6 @@
     }
     
     function tampilkanForm(id){
-      if(menuAktif==='absen'&&!id) return tampilkanFormAbsen();
       const c = KONFIG[menuAktif];
       idDiedit = id ? String(id) : ''; 
       const current = id ? DATA[c.table].find(x => String(x.id) === String(id)) : null;
@@ -730,69 +757,42 @@
         </form>`;
     }
 
-    function tampilkanFormAbsen(){
-      idDiedit='';
-      const aktif=DATA.anggota.filter(x=>x.status!=='Tidak Aktif');
-      $('#modal-judul').textContent='Baru — Absensi Anggota';
-      $('#modal-sub').textContent='Centang nama anggota lalu tekan Simpan';
-      $('#modal-isi').innerHTML=`
-        <form class="form" onsubmit="simpanAbsenMassal(event)">
-          <label class="field"><span>Kehadiran (untuk semua yang dicentang)</span>
-            <select name="status" required><option>Hadir</option><option>Izin</option><option>Alpha</option></select></label>
-          <label class="field"><span>Tanggal</span><input name="tanggal" type="date" required value="${hariIni()}"></label>
-          <label class="field wide"><span>Kegiatan</span><input name="keterangan" type="text" required placeholder="Contoh: Rapat Rutin"></label>
-          <div class="wide">
-            <div class="absen-head"><span>Pilih Anggota</span><em id="absen-hitung">0 dipilih</em></div>
-            <div class="absen-tools">
-              <input type="search" id="absen-cari" placeholder="Cari nama..." oninput="saringAbsen()">
-              <button type="button" class="btn btn-outline" onclick="pilihSemuaAbsen(true)">Pilih Semua</button>
-              <button type="button" class="btn btn-outline" onclick="pilihSemuaAbsen(false)">Kosongkan</button>
-            </div>
-            <div class="absen-list" id="absen-list">${aktif.map(x=>`<label class="absen-item" data-nama="${esc(String(x.nama).toLowerCase())}"><input type="checkbox" name="anggota" value="${esc(x.nama)}" onchange="hitungAbsen()"><b>${esc(x.nama)}</b><small>${esc(x.jabatan||'')}</small></label>`).join('')||tampilanKosong('users','Belum ada anggota aktif.')}</div>
-          </div>
-          <div class="form-actions">
-            <button type="button" class="btn btn-outline" onclick="tampilkanDaftar()">Batal</button>
-            <button class="btn btn-navy"><i class="fa-solid fa-check"></i> Simpan</button>
-          </div>
-        </form>`;
+    function namaTerlibat(str){ return String(str||'').split(/[,;\n]/).map(x=>x.trim()).filter(Boolean); }
+    function buatKolomPanitia(label,nilai){
+      const dipilih=namaTerlibat(nilai), kunci=new Set(dipilih.map(x=>x.toLowerCase()));
+      const dikenal=new Set(DATA.anggota.map(a=>String(a.nama).trim().toLowerCase()));
+      const item=DATA.anggota
+        .filter(a=>a.status!=='Tidak Aktif'||kunci.has(String(a.nama).trim().toLowerCase()))
+        .map(a=>({nama:a.nama,jabatan:a.jabatan||''}));
+      dipilih.forEach(n=>{ if(!dikenal.has(n.toLowerCase())) item.push({nama:n,jabatan:'Di luar daftar anggota'}); });
+      const jml=item.filter(x=>kunci.has(String(x.nama).trim().toLowerCase())).length;
+      return `<div class="wide">
+        <div class="absen-head"><span>${label}</span><em id="panitia-hitung">${jml} dipilih</em></div>
+        <div class="absen-tools">
+          <input type="search" id="panitia-cari" placeholder="Cari nama..." oninput="saringPanitia()">
+          <button type="button" class="btn btn-outline" onclick="pilihSemuaPanitia(true)">Pilih Semua</button>
+          <button type="button" class="btn btn-outline" onclick="pilihSemuaPanitia(false)">Kosongkan</button>
+        </div>
+        <div class="absen-list" id="panitia-list">${item.map(x=>`<label class="absen-item" data-nama="${esc(String(x.nama).toLowerCase())}"><input type="checkbox" name="terlibat" value="${esc(x.nama)}" ${kunci.has(String(x.nama).trim().toLowerCase())?'checked':''} onchange="hitungPanitia()"><b>${esc(x.nama)}</b><small>${esc(x.jabatan)}</small></label>`).join('')||tampilanKosong('users','Belum ada anggota.')}</div>
+      </div>`;
     }
-    function hitungAbsen(){ $('#absen-hitung').textContent=document.querySelectorAll('#absen-list input:checked').length+' dipilih'; }
-    function saringAbsen(){
-      const q=$('#absen-cari').value.trim().toLowerCase();
-      document.querySelectorAll('#absen-list .absen-item').forEach(e=>{e.hidden=!!q&&!e.dataset.nama.includes(q);});
+    function hitungPanitia(){ $('#panitia-hitung').textContent=document.querySelectorAll('#panitia-list input:checked').length+' dipilih'; }
+    function saringPanitia(){
+      const q=$('#panitia-cari').value.trim().toLowerCase();
+      document.querySelectorAll('#panitia-list .absen-item').forEach(e=>{e.hidden=!!q&&!e.dataset.nama.includes(q);});
     }
-    function pilihSemuaAbsen(on){
-      document.querySelectorAll('#absen-list .absen-item:not([hidden]) input').forEach(i=>{i.checked=on;});
-      hitungAbsen();
-    }
-    async function simpanAbsenMassal(e){
-      e.preventDefault();
-      const f=e.target.elements;
-      const status=f.status.value, tanggal=f.tanggal.value, keterangan=f.keterangan.value.trim();
-      const dipilih=[...document.querySelectorAll('#absen-list input:checked')].map(i=>i.value);
-      if(!dipilih.length){toast('Pilih minimal satu anggota.',true);return;}
-      const sudah=new Set(DATA.absen.filter(x=>x.tanggal===tanggal&&x.keterangan===keterangan).map(x=>x.nama));
-      const baru=dipilih.filter(n=>!sudah.has(n));
-      if(!baru.length){toast('Semua anggota terpilih sudah tercatat untuk kegiatan & tanggal ini.',true);return;}
-      const btn=e.target.querySelector('.form-actions .btn-navy'); btn.disabled=true;
-      try{
-        const r=await db.from('absen').insert(baru.map(nama=>({nama,status,keterangan,tanggal})));
-        if(r.error) throw r.error;
-        await muatData();
-        await tampilkanDaftar();
-        const lewat=dipilih.length-baru.length;
-        toast(baru.length+' absensi tersimpan.'+(lewat?' '+lewat+' dilewati karena sudah tercatat.':''));
-      }catch(err){
-        btn.disabled=false;
-        toast('Gagal menyimpan: '+err.message,true);
-      }
+    function pilihSemuaPanitia(on){
+      document.querySelectorAll('#panitia-list .absen-item:not([hidden]) input').forEach(i=>{i.checked=on;});
+      hitungPanitia();
     }
 
     async function simpanData(e){
       e.preventDefault();
       const c=KONFIG[menuAktif],payload={};
       for(const f of c.fields){
-        const n=f[0],v=e.target.elements[n]?.value?.trim()||'';
+        const n=f[0];
+        if(f[2]==='panitia'){ payload[n]=[...e.target.querySelectorAll('input[name="'+n+'"]:checked')].map(i=>i.value).join(', '); continue; }
+        const v=e.target.elements[n]?.value?.trim()||'';
         payload[n]=f[2]==='number'?(Number(v)||0):v;
       }
       try{
@@ -865,7 +865,7 @@
     }
 
     async function muatData(){
-      const tables=['anggota','kas','proker','absen'];
+      const tables=['anggota','kas','proker'];
       const results=await Promise.all(tables.map(t=>db.from(t).select('*').order('created_at',{ascending:false})));
       for(let i=0;i<tables.length;i++){
         if(results[i].error) throw results[i].error;
@@ -885,9 +885,9 @@
     
     async function mulai(){
       try{
+        go('dashboard');
         await muatData();
         renderAdmin();
-        go(location.hash.slice(1)||'dashboard');
       }catch(e){
         console.error(e);
         toast('Gagal memuat database: '+e.message,true);
